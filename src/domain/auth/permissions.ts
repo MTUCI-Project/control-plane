@@ -6,32 +6,36 @@
  * - Seed
  */
 export enum Permission {
-    /** Read basic user profile */
     USERS_READ = 'users.read',
-
-    /** View soft-deleted users */
     USERS_READ_DELETED = 'users.read_deleted',
-
-    /** Ban/unban users */
     USERS_BAN = 'users.ban',
+    USERS_MANAGE = 'users.manage',
 
-    /** Assign roles to users */
+    ROLES_READ = 'roles.read',
+    ROLES_MANAGE = 'roles.manage',
     ROLES_ASSIGN = 'roles.assign',
+    PERMISSIONS_READ = 'permissions.read',
 
-    /** Manage own stations */
-    STATIONS_MANAGE = 'stations.manage',
-
-    /** View all stations as administrator */
+    STATIONS_READ = 'stations.read',
+    STATIONS_CREATE = 'stations.create',
+    STATIONS_UPDATE = 'stations.update',
+    STATIONS_DELETE = 'stations.delete',
+    STATIONS_PLAYBACK = 'stations.playback',
     STATIONS_READ_ALL = 'stations.read_all',
-
-    /** Manage all stations as administrator */
     STATIONS_MANAGE_ALL = 'stations.manage_all',
 
-    /** Manage playlists */
+    PLAYLISTS_READ = 'playlists.read',
     PLAYLISTS_MANAGE = 'playlists.manage',
+    PLAYLISTS_READ_ALL = 'playlists.read_all',
+    PLAYLISTS_MANAGE_ALL = 'playlists.manage_all',
 
-    /** Manage announcements */
+    SCHEDULES_MANAGE = 'schedules.manage',
+
     ANNOUNCEMENTS_MANAGE = 'announcements.manage',
+    ANNOUNCEMENTS_MANAGE_ALL = 'announcements.manage_all',
+
+    ENGINE_EVENTS_READ = 'engine_events.read',
+    ENGINE_EVENTS_READ_ALL = 'engine_events.read_all',
 }
 
 export enum Scope {

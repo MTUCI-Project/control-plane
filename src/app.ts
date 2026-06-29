@@ -23,6 +23,7 @@ import {
 } from './http/middlewares/rateLimit.middleware';
 import { createAuthRouter } from './http/routes/auth.routes';
 import { createRadioRouter } from './http/routes/radio.routes';
+import { createAdminRouter } from './http/routes/admin.routes';
 
 export function createApp() {
     const app = express();
@@ -100,6 +101,7 @@ export function createApp() {
     api.use(generalRateLimit);
 
     api.use(createAuthRouter());
+    api.use(createAdminRouter());
     api.use(createRadioRouter());
 
     RegisterRoutes(api);

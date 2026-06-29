@@ -6,6 +6,8 @@ import { radioEngine, type EngineTrack } from './engine.client';
 import { buildPlaylistItemKey } from '../../storage/media/keyBuilder';
 import { uploadAudioObject } from '../../storage/media/audio.service';
 
+const stationModel = prisma.station as any;
+
 function slugify(value: string) {
     const base = value
         .trim()
@@ -43,7 +45,7 @@ function slugify(value: string) {
                 щ: 'sch',
                 ъ: '',
                 ы: 'y',
-               ь: '',
+                ь: '',
                 э: 'e',
                 ю: 'yu',
                 я: 'ya',
@@ -55,11 +57,15 @@ function slugify(value: string) {
     return base || 'station';
 }
 
-async function uniqueSlug(name: string, requested?: string, excludeId?: string) {
+async function uniqueSlug(
+    name: string,
+    requested?: string,
+    excludeId?: string,
+) {
     const base = slugify(requested ?? name).slice(0, 70);
     for (let i = 0; i < 100; i++) {
         const candidate = i === 0 ? base : `${base}-${i + 1}`;
-        const existing = await prisma.station.findUnique({
+        const existing = await stationModel.findUnique({
             where: { slug: candidate },
             select: { id: true },
         });
@@ -68,12 +74,36 @@ async function uniqueSlug(name: string, requested?: string, excludeId?: string) 
     return `${base}-${randomUUID().slice(0, 8)}`;
 }
 
-function publicStreamUrl(station: { slug: string }) {
-    return `${env.PUBLIC_STREAM_BASE_URL.replace(/\/$/, '')}/live/${station.slug}`;
+function publicStreamUrl(station: { id: string }) {
+    return `${env.PUBLIC_STREAM_BASE_URL.replace(/\/$/, '')}/stations/${station.id}.mp3`;
 }
 
 function engineMount(stationId: string) {
     return `/stations/${stationId}.mp3`;
+}
+
+const defaultTransitionDefaults = {
+    type: 'crossfade',
+    durationMs: 2500,
+    curve: 'equal_power',
+} as const;
+
+const defaultAnnouncementProfile = {
+    musicGainDb: -12,
+    announcementGainDb: 0,
+    attackMs: 180,
+    releaseMs: 450,
+    lowCutHz: 250,
+    highCutHz: 3500,
+    low: { enabled: false, gainDb: 0 },
+    mid: { enabled: false, gainDb: 0 },
+    high: { enabled: false, gainDb: 0 },
+    limiterThresholdDb: -1,
+};
+
+function jsonOrDefault<T>(value: unknown, fallback: T): T {
+    if (value && typeof value === 'object') return value as T;
+    return fallback;
 }
 
 export async function ensureStationOwner(stationId: string, userId: string) {
@@ -130,12 +160,17 @@ export async function createStation(userId: string, input: any) {
         where: { ownerId: userId, deletedAt: null },
     });
     if (count >= env.STATION_LIMIT_PER_USER) {
-        throw apiError(403, 'STATION_LIMIT_EXCEEDED', 'Station limit exceeded', {
-            limit: env.STATION_LIMIT_PER_USER,
-        });
+        throw apiError(
+            403,
+            'STATION_LIMIT_EXCEEDED',
+            'Station limit exceeded',
+            {
+                limit: env.STATION_LIMIT_PER_USER,
+            },
+        );
     }
     const slug = await uniqueSlug(input.name, input.slug);
-    const station = await prisma.station.create({
+    const station = await stationModel.create({
         data: {
             ownerId: userId,
             name: input.name,
@@ -145,10 +180,15 @@ export async function createStation(userId: string, input: any) {
             timezone: input.timezone ?? 'Europe/Moscow',
             isPublic: input.isPublic ?? true,
             playbackMode: input.playbackMode ?? 'sequential',
+            outputBitrateKbps: input.output?.bitrateKbps ?? 192,
+            transitionDefaults:
+                input.transitionDefaults ?? defaultTransitionDefaults,
+            announcementProfile:
+                input.announcementProfile ?? defaultAnnouncementProfile,
             mount: undefined,
         },
     });
-    return prisma.station.update({
+    return stationModel.update({
         where: { id: station.id },
         data: {
             mount: engineMount(station.id),
@@ -157,29 +197,52 @@ export async function createStation(userId: string, input: any) {
     });
 }
 
-export async function updateStation(userId: string, stationId: string, input: any) {
+export async function updateStation(
+    userId: string,
+    stationId: string,
+    input: any,
+) {
     const station = await ensureStationOwner(stationId, userId);
     const slug =
         input.slug || input.name
-            ? await uniqueSlug(input.name ?? station.name, input.slug, station.id)
+            ? await uniqueSlug(
+                  input.name ?? station.name,
+                  input.slug,
+                  station.id,
+              )
             : station.slug;
-    const updated = await prisma.station.update({
+    const updated = await stationModel.update({
         where: { id: station.id },
         data: {
             ...(input.name !== undefined ? { name: input.name } : {}),
             ...(input.description !== undefined
                 ? { description: input.description ?? null }
                 : {}),
-            ...(input.genre !== undefined ? { genre: input.genre ?? null } : {}),
-            ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
-            ...(input.isPublic !== undefined ? { isPublic: input.isPublic } : {}),
+            ...(input.genre !== undefined
+                ? { genre: input.genre ?? null }
+                : {}),
+            ...(input.timezone !== undefined
+                ? { timezone: input.timezone }
+                : {}),
+            ...(input.isPublic !== undefined
+                ? { isPublic: input.isPublic }
+                : {}),
             ...(input.playbackMode !== undefined
                 ? { playbackMode: input.playbackMode }
+                : {}),
+            ...(input.output?.bitrateKbps !== undefined
+                ? { outputBitrateKbps: input.output.bitrateKbps }
+                : {}),
+            ...(input.transitionDefaults !== undefined
+                ? { transitionDefaults: input.transitionDefaults }
+                : {}),
+            ...(input.announcementProfile !== undefined
+                ? { announcementProfile: input.announcementProfile }
                 : {}),
             slug,
         },
     });
-    await prisma.station.update({
+    await stationModel.update({
         where: { id: updated.id },
         data: { streamUrl: publicStreamUrl(updated) },
     });
@@ -191,14 +254,18 @@ export async function updateStation(userId: string, stationId: string, input: an
 
 export async function deleteStation(userId: string, stationId: string) {
     const station = await ensureStationOwner(stationId, userId);
-    await prisma.station.update({
+    await stationModel.update({
         where: { id: station.id },
         data: { deletedAt: new Date(), desiredState: 'stopped' },
     });
     await radioEngine.deleteStation(station.id).catch(() => undefined);
 }
 
-export async function createPlaylist(userId: string, stationId: string, input: any) {
+export async function createPlaylist(
+    userId: string,
+    stationId: string,
+    input: any,
+) {
     await ensureStationOwner(stationId, userId);
     return prisma.playlist.create({
         data: {
@@ -219,7 +286,11 @@ export async function listPlaylists(userId: string, stationId: string) {
     });
 }
 
-export async function updatePlaylist(userId: string, playlistId: string, input: any) {
+export async function updatePlaylist(
+    userId: string,
+    playlistId: string,
+    input: any,
+) {
     const playlist = await ensurePlaylistOwner(playlistId, userId);
     return prisma.playlist.update({
         where: { id: playlist.id },
@@ -248,7 +319,10 @@ export async function uploadPlaylistItem(params: {
     title?: string;
     artist?: string;
 }) {
-    const playlist = await ensurePlaylistOwner(params.playlistId, params.userId);
+    const playlist = await ensurePlaylistOwner(
+        params.playlistId,
+        params.userId,
+    );
     const nextPosition =
         (await prisma.playlistItem.count({
             where: { playlistId: params.playlistId },
@@ -294,7 +368,11 @@ export async function reorderPlaylistItems(
         itemIds.length !== existing.length ||
         itemIds.some((id) => !existingIds.has(id))
     ) {
-        throw apiError(400, 'INVALID_ITEM_ORDER', 'Item list must include every item');
+        throw apiError(
+            400,
+            'INVALID_ITEM_ORDER',
+            'Item list must include every item',
+        );
     }
     await prisma.$transaction(
         itemIds.map((id, index) =>
@@ -318,7 +396,11 @@ export async function setDailySchedule(
         where: { id: { in: playlistIds }, stationId, deletedAt: null },
     });
     if (count !== playlistIds.length) {
-        throw apiError(400, 'INVALID_SCHEDULE', 'All playlists must belong to station');
+        throw apiError(
+            400,
+            'INVALID_SCHEDULE',
+            'All playlists must belong to station',
+        );
     }
     await prisma.$transaction([
         prisma.dailyScheduleSlot.deleteMany({ where: { stationId } }),
@@ -357,8 +439,9 @@ export async function setActivePlaylist(
     const playlist = await prisma.playlist.findFirst({
         where: { id: playlistId, stationId, deletedAt: null },
     });
-    if (!playlist) throw apiError(404, 'PLAYLIST_NOT_FOUND', 'Playlist not found');
-    const updated = await prisma.station.update({
+    if (!playlist)
+        throw apiError(404, 'PLAYLIST_NOT_FOUND', 'Playlist not found');
+    const updated = await stationModel.update({
         where: { id: station.id },
         data: {
             activePlaylistId: playlist.id,
@@ -377,11 +460,16 @@ export async function setActivePlaylist(
 export async function startStation(userId: string, stationId: string) {
     const station = await ensureStationOwner(stationId, userId);
     const playlistId =
-        (await resolveScheduledPlaylist(station.id)) ?? station.activePlaylistId;
+        (await resolveScheduledPlaylist(station.id)) ??
+        station.activePlaylistId;
     if (!playlistId) {
-        throw apiError(400, 'NO_ACTIVE_PLAYLIST', 'Select playlist before start');
+        throw apiError(
+            400,
+            'NO_ACTIVE_PLAYLIST',
+            'Select playlist before start',
+        );
     }
-    await prisma.station.update({
+    await stationModel.update({
         where: { id: station.id },
         data: {
             activePlaylistId: playlistId,
@@ -392,12 +480,12 @@ export async function startStation(userId: string, stationId: string) {
     await upsertEngineStation(station.id);
     await refillQueue(station.id);
     await radioEngine.play(station.id);
-    return prisma.station.findUnique({ where: { id: station.id } });
+    return stationModel.findUnique({ where: { id: station.id } });
 }
 
 export async function stopStation(userId: string, stationId: string) {
     const station = await ensureStationOwner(stationId, userId);
-    await prisma.station.update({
+    await stationModel.update({
         where: { id: station.id },
         data: { desiredState: 'stopped' },
     });
@@ -410,7 +498,7 @@ export async function skipStation(userId: string, stationId: string) {
 }
 
 async function upsertEngineStation(stationId: string) {
-    const station = await prisma.station.findUnique({ where: { id: stationId } });
+    const station = await stationModel.findUnique({ where: { id: stationId } });
     if (!station || station.deletedAt) return;
     await radioEngine.upsertStation(station.id, {
         name: station.name,
@@ -418,10 +506,17 @@ async function upsertEngineStation(stationId: string) {
         genre: station.genre,
         public: station.isPublic,
         mount: engineMount(station.id),
-        transitionDefaults: { type: 'crossfade', durationMs: 2500 },
-        output: { bitrateKbps: 192 },
+        transitionDefaults: jsonOrDefault(
+            station.transitionDefaults,
+            defaultTransitionDefaults,
+        ),
+        announcementProfile: jsonOrDefault(
+            station.announcementProfile,
+            defaultAnnouncementProfile,
+        ),
+        output: { bitrateKbps: station.outputBitrateKbps },
     });
-    await prisma.station.update({
+    await stationModel.update({
         where: { id: station.id },
         data: {
             mount: engineMount(station.id),
@@ -443,7 +538,7 @@ function currentMinuteInTimezone(timezone: string) {
 }
 
 async function resolveScheduledPlaylist(stationId: string) {
-    const station = await prisma.station.findUnique({ where: { id: stationId } });
+    const station = await stationModel.findUnique({ where: { id: stationId } });
     if (!station) return null;
     const slots = await prisma.dailyScheduleSlot.findMany({
         where: { stationId },
@@ -458,11 +553,11 @@ async function resolveScheduledPlaylist(stationId: string) {
 }
 
 export async function applyScheduleIfOnAir(stationId: string) {
-    const station = await prisma.station.findUnique({ where: { id: stationId } });
+    const station = await stationModel.findUnique({ where: { id: stationId } });
     if (!station || station.desiredState !== 'on_air') return;
     const scheduled = await resolveScheduledPlaylist(stationId);
     if (scheduled && scheduled !== station.activePlaylistId) {
-        await prisma.station.update({
+        await stationModel.update({
             where: { id: stationId },
             data: { activePlaylistId: scheduled, shuffleCursor: null },
         });
@@ -472,7 +567,7 @@ export async function applyScheduleIfOnAir(stationId: string) {
 }
 
 async function buildQueue(stationId: string): Promise<EngineTrack[]> {
-    const station = await prisma.station.findUnique({
+    const station = await stationModel.findUnique({
         where: { id: stationId },
         include: {
             activePlaylist: {
@@ -482,9 +577,15 @@ async function buildQueue(stationId: string): Promise<EngineTrack[]> {
     });
     if (!station?.activePlaylist?.items.length) return [];
     const items = [...station.activePlaylist.items];
-    let selected = items;
+    let selected: typeof items = [];
+
     if (station.playbackMode === 'shuffle') {
-        selected = items.sort(() => Math.random() - 0.5);
+        // Для shuffle, если треков мало, размножим их перед перемешиванием
+        let baseItems = [...items];
+        while (baseItems.length < 5) {
+            baseItems = baseItems.concat(items);
+        }
+        selected = baseItems.sort(() => Math.random() - 0.5).slice(0, 5);
     } else {
         const cursor =
             typeof station.shuffleCursor === 'object' &&
@@ -492,10 +593,14 @@ async function buildQueue(stationId: string): Promise<EngineTrack[]> {
             'nextIndex' in station.shuffleCursor
                 ? Number((station.shuffleCursor as any).nextIndex)
                 : 0;
-        selected = Array.from({ length: Math.min(5, items.length) }, (_, i) => {
+
+        // ИСПРАВЛЕНО: Длина массива ТЕПЕРЬ ВСЕГДА СТРОГО 5 (или больше)
+        // Мы убрали Math.min(5, items.length)
+        selected = Array.from({ length: 5 }, (_, i) => {
             return items[(cursor + i) % items.length];
         });
-        await prisma.station.update({
+
+        await stationModel.update({
             where: { id: station.id },
             data: {
                 shuffleCursor: {
@@ -504,6 +609,8 @@ async function buildQueue(stationId: string): Promise<EngineTrack[]> {
             },
         });
     }
+
+    // Здесь .slice(0, 5) теперь безопасно вернет ровно 5 элементов
     return selected.slice(0, 5).map((item) => ({
         itemId: item.id,
         media: {
@@ -523,19 +630,36 @@ async function buildQueue(stationId: string): Promise<EngineTrack[]> {
 
 export async function refillQueue(stationId: string) {
     await applyScheduleIfOnAir(stationId);
-    const station = await prisma.station.findUnique({ where: { id: stationId } });
-    if (!station || station.desiredState !== 'on_air') return;
-    const tracks = await buildQueue(stationId);
-    const revision = station.queueRevision + 1;
-    await radioEngine.replaceQueue({ stationId, revision, tracks });
-    await prisma.station.update({
+
+    const station = await stationModel.update({
         where: { id: stationId },
-        data: { queueRevision: revision },
+        data: { queueRevision: { increment: 1 } },
     });
+
+    console.log(
+        'REFILL QUEUE: Current station state is:',
+        station?.desiredState,
+    );
+
+    if (!station || station.desiredState !== 'on_air') {
+        console.log('REFILL QUEUE: Bailed out because station is not on_air');
+        return;
+    }
+
+    const tracks = await buildQueue(stationId);
+    console.log(`REFILL QUEUE: Built ${tracks?.length} tracks for Go engine`);
+
+    if (!tracks || tracks.length === 0) {
+        console.log('REFILL QUEUE: No tracks to send! Engine will not start.');
+    }
+
+    const revision = station.queueRevision;
+    await radioEngine.replaceQueue({ stationId, revision, tracks });
+    console.log('REFILL QUEUE: Queue successfully sent to Go engine');
 }
 
 async function refillIfActive(stationId: string) {
-    const station = await prisma.station.findUnique({ where: { id: stationId } });
+    const station = await stationModel.findUnique({ where: { id: stationId } });
     if (station?.desiredState === 'on_air') await refillQueue(stationId);
 }
 

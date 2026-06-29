@@ -11,7 +11,8 @@ import {
     createAudioAnnouncementSchema,
     createTtsAnnouncementSchema,
 } from '../schemas/radio.schemas';
-import { asyncRoute, requireAuth, upload } from './common';
+import { asyncRoute, requirePermissions, upload } from './common';
+import { Permission } from '../../domain/auth/permissions';
 import {
     createPlaylist,
     createStation,
@@ -48,10 +49,9 @@ export function createRadioRouter() {
         }),
     );
 
-    router.use(requireAuth());
-
     router.get(
         '/stations',
+        requirePermissions([Permission.STATIONS_READ]),
         asyncRoute(async (req, res) => {
             res.json(await listStations(req.user!.id));
         }),
@@ -59,6 +59,7 @@ export function createRadioRouter() {
 
     router.post(
         '/stations',
+        requirePermissions([Permission.STATIONS_CREATE]),
         asyncRoute(async (req, res) => {
             const body = createStationSchema.parse(req.body);
             res.status(201).json(await createStation(req.user!.id, body));
@@ -67,6 +68,7 @@ export function createRadioRouter() {
 
     router.get(
         '/stations/:id',
+        requirePermissions([Permission.STATIONS_READ]),
         asyncRoute(async (req, res) => {
             const stations = await listStations(req.user!.id);
             const station = stations.find((item) => item.id === req.params.id);
@@ -79,6 +81,7 @@ export function createRadioRouter() {
 
     router.patch(
         '/stations/:id',
+        requirePermissions([Permission.STATIONS_UPDATE]),
         asyncRoute(async (req, res) => {
             const body = updateStationSchema.parse(req.body);
             res.json(await updateStation(req.user!.id, req.params.id, body));
@@ -87,6 +90,7 @@ export function createRadioRouter() {
 
     router.delete(
         '/stations/:id',
+        requirePermissions([Permission.STATIONS_DELETE]),
         asyncRoute(async (req, res) => {
             await deleteStation(req.user!.id, req.params.id);
             res.status(204).end();
@@ -95,6 +99,7 @@ export function createRadioRouter() {
 
     router.post(
         '/stations/:id/start',
+        requirePermissions([Permission.STATIONS_PLAYBACK]),
         asyncRoute(async (req, res) => {
             res.json(await startStation(req.user!.id, req.params.id));
         }),
@@ -102,6 +107,7 @@ export function createRadioRouter() {
 
     router.post(
         '/stations/:id/stop',
+        requirePermissions([Permission.STATIONS_PLAYBACK]),
         asyncRoute(async (req, res) => {
             await stopStation(req.user!.id, req.params.id);
             res.json({ status: 'ok' });
@@ -110,6 +116,7 @@ export function createRadioRouter() {
 
     router.post(
         '/stations/:id/skip',
+        requirePermissions([Permission.STATIONS_PLAYBACK]),
         asyncRoute(async (req, res) => {
             await skipStation(req.user!.id, req.params.id);
             res.json({ status: 'ok' });
@@ -118,6 +125,10 @@ export function createRadioRouter() {
 
     router.post(
         '/stations/:id/active-playlist',
+        requirePermissions([
+            Permission.STATIONS_UPDATE,
+            Permission.PLAYLISTS_READ,
+        ]),
         asyncRoute(async (req, res) => {
             const body = setActivePlaylistSchema.parse(req.body);
             res.json(
@@ -133,6 +144,7 @@ export function createRadioRouter() {
 
     router.get(
         '/stations/:id/schedule/daily',
+        requirePermissions([Permission.STATIONS_READ]),
         asyncRoute(async (req, res) => {
             res.json(await getDailySchedule(req.user!.id, req.params.id));
         }),
@@ -140,6 +152,7 @@ export function createRadioRouter() {
 
     router.put(
         '/stations/:id/schedule/daily',
+        requirePermissions([Permission.SCHEDULES_MANAGE]),
         asyncRoute(async (req, res) => {
             const body = putDailyScheduleSchema.parse(req.body);
             res.json(await setDailySchedule(req.user!.id, req.params.id, body.slots));
@@ -148,6 +161,7 @@ export function createRadioRouter() {
 
     router.get(
         '/stations/:id/playlists',
+        requirePermissions([Permission.PLAYLISTS_READ]),
         asyncRoute(async (req, res) => {
             res.json(await listPlaylists(req.user!.id, req.params.id));
         }),
@@ -155,6 +169,7 @@ export function createRadioRouter() {
 
     router.post(
         '/stations/:id/playlists',
+        requirePermissions([Permission.PLAYLISTS_MANAGE]),
         asyncRoute(async (req, res) => {
             const body = createPlaylistSchema.parse(req.body);
             res.status(201).json(
@@ -165,6 +180,7 @@ export function createRadioRouter() {
 
     router.patch(
         '/playlists/:id',
+        requirePermissions([Permission.PLAYLISTS_MANAGE]),
         asyncRoute(async (req, res) => {
             const body = updatePlaylistSchema.parse(req.body);
             res.json(await updatePlaylist(req.user!.id, req.params.id, body));
@@ -173,6 +189,7 @@ export function createRadioRouter() {
 
     router.delete(
         '/playlists/:id',
+        requirePermissions([Permission.PLAYLISTS_MANAGE]),
         asyncRoute(async (req, res) => {
             await deletePlaylist(req.user!.id, req.params.id);
             res.status(204).end();
@@ -181,6 +198,7 @@ export function createRadioRouter() {
 
     router.post(
         '/playlists/:id/items/upload',
+        requirePermissions([Permission.PLAYLISTS_MANAGE]),
         upload.single('file'),
         asyncRoute(async (req, res) => {
             const body = uploadPlaylistItemSchema.parse(req.body);
@@ -198,6 +216,7 @@ export function createRadioRouter() {
 
     router.patch(
         '/playlists/:id/items/reorder',
+        requirePermissions([Permission.PLAYLISTS_MANAGE]),
         asyncRoute(async (req, res) => {
             const body = reorderPlaylistItemsSchema.parse(req.body);
             await reorderPlaylistItems(req.user!.id, req.params.id, body.itemIds);
@@ -207,6 +226,7 @@ export function createRadioRouter() {
 
     router.post(
         '/stations/:id/announcements/audio',
+        requirePermissions([Permission.ANNOUNCEMENTS_MANAGE]),
         upload.single('file'),
         asyncRoute(async (req, res) => {
             const body = createAudioAnnouncementSchema.parse(req.body);
@@ -223,6 +243,7 @@ export function createRadioRouter() {
 
     router.post(
         '/stations/:id/announcements/tts',
+        requirePermissions([Permission.ANNOUNCEMENTS_MANAGE]),
         asyncRoute(async (req, res) => {
             const body = createTtsAnnouncementSchema.parse(req.body);
             res.status(202).json(
@@ -239,6 +260,7 @@ export function createRadioRouter() {
 
     router.get(
         '/announcements/:id',
+        requirePermissions([Permission.ANNOUNCEMENTS_MANAGE]),
         asyncRoute(async (req, res) => {
             res.json(await getAnnouncementJob(req.user!.id, req.params.id));
         }),

@@ -34,7 +34,7 @@ function fileStream(basename: string) {
 
     return rfs.createStream(basename, {
         path: env.LOG_DIR,
-        interval,
+        interval: interval as any,
         size,
         maxFiles: env.LOG_MAX_FILES,
         compress: 'gzip',

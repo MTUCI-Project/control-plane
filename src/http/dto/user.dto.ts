@@ -1,7 +1,5 @@
 export type UserPublicDTO = {
     id: string;
-    username: string;
-    email?: string;
     displayName: string | null;
     createdAt: string;
 };
@@ -9,8 +7,6 @@ export type UserPublicDTO = {
 export function toUserPublicDTO(u: any): UserPublicDTO {
     return {
         id: u.id,
-        username: u.displayName ?? u.email ?? u.username ?? '',
-        email: u.email ?? undefined,
         displayName: u.displayName ?? null,
         createdAt: new Date(u.createdAt).toISOString(),
     };
@@ -18,7 +14,6 @@ export function toUserPublicDTO(u: any): UserPublicDTO {
 
 export type UserSelfDTO = {
     id: string;
-    username: string;
     email: string;
     displayName: string | null;
     createdAt: string;
@@ -32,7 +27,6 @@ export type UserSelfDTO = {
 export function toUserSelfDTO(u: any): UserSelfDTO {
     return {
         id: u.id,
-        username: u.displayName ?? u.email ?? u.username ?? '',
         email: u.email,
         displayName: u.displayName ?? null,
         createdAt: new Date(u.createdAt).toISOString(),

@@ -1,4 +1,4 @@
-import { redis } from '../../lib/redis';
+import { createRedisClient } from '../../lib/redis';
 import { prisma } from '../../lib/prisma';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
@@ -31,6 +31,15 @@ function parsePayload(raw?: string) {
 export async function handleEngineEvent(fields: Record<string, string>) {
     const eventId = fields.eventId;
     if (!eventId) return;
+
+    const existingEvent = await prisma.engineEvent.findUnique({
+        where: { eventId },
+    });
+
+    if (existingEvent) {
+        return;
+    }
+
     const engineStationId = fields.stationId || null;
     const payload = parsePayload(fields.payload);
     const station = engineStationId
@@ -48,7 +57,9 @@ export async function handleEngineEvent(fields: Record<string, string>) {
                 sequence: fields.sequence ? Number(fields.sequence) : null,
                 correlationId: fields.correlationId || null,
                 payload: payload as any,
-                occurredAt: fields.timestamp ? new Date(fields.timestamp) : null,
+                occurredAt: fields.timestamp
+                    ? new Date(fields.timestamp)
+                    : null,
                 status: 'received',
             },
         })
@@ -111,10 +122,19 @@ function startStreamLoop(params: {
     let stopped = false;
     let lastId = '0-0';
 
+    // XREAD ... BLOCK occupies the Redis connection until it returns.
+    // Never share this client with HTTP-path commands like rate limits, token
+    // revocation checks or TTS enqueue, otherwise normal requests wait behind
+    // the blocking stream reads.
+    const streamRedis = createRedisClient({
+        connectionName: `control-plane:stream:${params.stream}`,
+        maxRetriesPerRequest: null,
+    });
+
     async function tick() {
         while (!stopped) {
             try {
-                const result = (await redis.xread(
+                const result = (await (streamRedis as any).xread(
                     'BLOCK',
                     5000,
                     'COUNT',
@@ -142,6 +162,7 @@ function startStreamLoop(params: {
     void tick();
     return () => {
         stopped = true;
+        streamRedis.disconnect();
     };
 }
 

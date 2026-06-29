@@ -2,15 +2,13 @@ import type { UserSelfDTO } from './user.dto';
 import { toUserSelfDTO } from './user.dto';
 
 export type RegisterBodyDTO = {
-    email?: string;
-    username?: string;
+    email: string;
     displayName?: string;
     password: string;
 };
 
 export type LoginBodyDTO = {
-    email?: string;
-    username?: string;
+    email: string;
     password: string;
 };
 

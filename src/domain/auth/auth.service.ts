@@ -14,17 +14,12 @@ async function assignDefaultRole(userId: string) {
     });
 }
 
-function normalizeLoginEmail(input: { email?: string; username?: string }) {
-    return (input.email ?? input.username ?? '').trim().toLowerCase();
-}
-
 export async function registerUser(input: {
-    email?: string;
-    username?: string;
+    email: string;
     displayName?: string;
     password: string;
 }) {
-    const email = normalizeLoginEmail(input);
+    const email = input.email.trim().toLowerCase();
     if (!email) {
         throw apiError(400, 'INVALID_EMAIL', 'Email is required');
     }
@@ -46,8 +41,8 @@ export async function registerUser(input: {
     return { user, token, refreshToken };
 }
 
-export async function loginUser(input: { email?: string; username?: string; password: string }) {
-    const email = normalizeLoginEmail(input);
+export async function loginUser(input: { email: string; password: string }) {
+    const email = input.email.trim().toLowerCase();
     if (!email) {
         throw apiError(400, 'INVALID_EMAIL', 'Email is required');
     }

@@ -60,7 +60,13 @@ export class RadioEngineClient {
             );
         }
         if (response.status === 204) return undefined as T;
-        return (await response.json()) as T;
+
+        const text = await response.text();
+        if (!text || text.trim() === '') {
+            return undefined as T;
+        }
+
+        return JSON.parse(text) as T;
     }
 
     upsertStation(stationId: string, body: EngineStationRequest) {
@@ -77,11 +83,15 @@ export class RadioEngineClient {
         tracks: EngineTrack[];
         correlationId?: string;
     }) {
-        return this.request<any>('PUT', `/v1/stations/${params.stationId}/queue`, {
-            revision: params.revision,
-            tracks: params.tracks,
-            correlationId: params.correlationId,
-        });
+        return this.request<any>(
+            'PUT',
+            `/v1/stations/${params.stationId}/queue`,
+            {
+                revision: params.revision,
+                tracks: params.tracks,
+                correlationId: params.correlationId,
+            },
+        );
     }
 
     play(stationId: string, correlationId?: string) {

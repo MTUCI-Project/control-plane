@@ -33,7 +33,8 @@ describe('domain/auth/auth.service', () => {
         it('creates user with hashed password, assigns default role if exists, returns tokens', async () => {
             (prismaMock.user.create as any).mockResolvedValue({
                 id: 'u1',
-                username: 'bob',
+                email: 'bob@example.com',
+                displayName: 'Bob',
                 password: 'HASHED',
             });
             (prismaMock.role.findUnique as any).mockResolvedValue({
@@ -42,13 +43,18 @@ describe('domain/auth/auth.service', () => {
             });
 
             const out = await registerUser({
-                username: 'bob',
+                email: 'bob@example.com',
+                displayName: 'Bob',
                 password: 'secret',
             });
 
             expect(hashPassword).toHaveBeenCalledWith('secret');
             expect(prismaMock.user.create).toHaveBeenCalledWith({
-                data: { username: 'bob', password: 'HASHED' },
+                data: {
+                    email: 'bob@example.com',
+                    displayName: 'Bob',
+                    password: 'HASHED',
+                },
             });
 
             expect(prismaMock.role.findUnique).toHaveBeenCalledWith({
@@ -64,7 +70,12 @@ describe('domain/auth/auth.service', () => {
             expect(signRefreshToken).toHaveBeenCalledWith({ sub: 'u1' });
 
             expect(out).toEqual({
-                user: { id: 'u1', username: 'bob', password: 'HASHED' },
+                user: {
+                    id: 'u1',
+                    email: 'bob@example.com',
+                    displayName: 'Bob',
+                    password: 'HASHED',
+                },
                 token: 'ACCESS',
                 refreshToken: 'REFRESH',
             });
@@ -73,12 +84,12 @@ describe('domain/auth/auth.service', () => {
         it('skips default role assignment if role "user" does not exist', async () => {
             (prismaMock.user.create as any).mockResolvedValue({
                 id: 'u1',
-                username: 'bob',
+                email: 'bob@example.com',
                 password: 'HASHED',
             });
             (prismaMock.role.findUnique as any).mockResolvedValue(null);
 
-            await registerUser({ username: 'bob', password: 'secret' });
+            await registerUser({ email: 'bob@example.com', password: 'secret' });
 
             expect(prismaMock.roleAssignment.upsert).not.toHaveBeenCalled();
         });
@@ -89,7 +100,7 @@ describe('domain/auth/auth.service', () => {
             (prismaMock.user.findUnique as any).mockResolvedValue(null);
 
             await expect(
-                loginUser({ username: 'bob', password: 'x' }),
+                loginUser({ email: 'bob@example.com', password: 'x' }),
             ).rejects.toMatchObject({
                 name: 'ApiError',
                 status: 401,
@@ -100,7 +111,7 @@ describe('domain/auth/auth.service', () => {
         it('throws 401 INVALID_CREDENTIALS if deleted', async () => {
             (prismaMock.user.findUnique as any).mockResolvedValue({
                 id: 'u1',
-                username: 'bob',
+                email: 'bob@example.com',
                 password: 'HASH',
                 deletedAt: new Date(),
                 isBanned: false,
@@ -109,7 +120,7 @@ describe('domain/auth/auth.service', () => {
             });
 
             await expect(
-                loginUser({ username: 'bob', password: 'x' }),
+                loginUser({ email: 'bob@example.com', password: 'x' }),
             ).rejects.toMatchObject({
                 name: 'ApiError',
                 status: 401,
@@ -120,7 +131,7 @@ describe('domain/auth/auth.service', () => {
         it('throws 403 BANNED if banned', async () => {
             (prismaMock.user.findUnique as any).mockResolvedValue({
                 id: 'u1',
-                username: 'bob',
+                email: 'bob@example.com',
                 password: 'HASH',
                 deletedAt: null,
                 isBanned: true,
@@ -129,7 +140,7 @@ describe('domain/auth/auth.service', () => {
             });
 
             await expect(
-                loginUser({ username: 'bob', password: 'x' }),
+                loginUser({ email: 'bob@example.com', password: 'x' }),
             ).rejects.toMatchObject({
                 name: 'ApiError',
                 status: 403,
@@ -140,7 +151,7 @@ describe('domain/auth/auth.service', () => {
         it('throws 401 INVALID_CREDENTIALS if password mismatch', async () => {
             (prismaMock.user.findUnique as any).mockResolvedValue({
                 id: 'u1',
-                username: 'bob',
+                email: 'bob@example.com',
                 password: 'HASH',
                 deletedAt: null,
                 isBanned: false,
@@ -150,7 +161,7 @@ describe('domain/auth/auth.service', () => {
             (verifyPassword as any).mockResolvedValue(false);
 
             await expect(
-                loginUser({ username: 'bob', password: 'wrong' }),
+                loginUser({ email: 'bob@example.com', password: 'wrong' }),
             ).rejects.toMatchObject({
                 name: 'ApiError',
                 status: 401,
@@ -161,7 +172,7 @@ describe('domain/auth/auth.service', () => {
         it('returns tokens on success', async () => {
             (prismaMock.user.findUnique as any).mockResolvedValue({
                 id: 'u1',
-                username: 'bob',
+                email: 'bob@example.com',
                 password: 'HASH',
                 deletedAt: null,
                 isBanned: false,
@@ -170,7 +181,7 @@ describe('domain/auth/auth.service', () => {
             });
             (verifyPassword as any).mockResolvedValue(true);
 
-            const out = await loginUser({ username: 'bob', password: 'ok' });
+            const out = await loginUser({ email: 'bob@example.com', password: 'ok' });
 
             expect(verifyPassword).toHaveBeenCalledWith('HASH', 'ok');
             expect(out.token).toBe('ACCESS');

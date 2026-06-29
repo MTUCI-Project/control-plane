@@ -128,7 +128,11 @@ async function main() {
             Permission.USERS_READ,
             Permission.USERS_READ_DELETED,
             Permission.USERS_BAN,
+            Permission.ROLES_READ,
+            Permission.PERMISSIONS_READ,
             Permission.STATIONS_READ_ALL,
+            Permission.PLAYLISTS_READ_ALL,
+            Permission.ENGINE_EVENTS_READ_ALL,
         ],
         permIdByKey,
     );
@@ -137,16 +141,23 @@ async function main() {
         userRole.id,
         [
             Permission.USERS_READ,
-            Permission.STATIONS_MANAGE,
+            Permission.STATIONS_READ,
+            Permission.STATIONS_CREATE,
+            Permission.STATIONS_UPDATE,
+            Permission.STATIONS_DELETE,
+            Permission.STATIONS_PLAYBACK,
+            Permission.PLAYLISTS_READ,
             Permission.PLAYLISTS_MANAGE,
+            Permission.SCHEDULES_MANAGE,
             Permission.ANNOUNCEMENTS_MANAGE,
+            Permission.ENGINE_EVENTS_READ,
         ],
         permIdByKey,
     );
 
     // ===== USERS =====
 
-    if (env.SEED_DEV_USERS) {
+    if (env.SEED_DEV_USERS === 'true') {
         const admin = await upsertUser({
             email: env.SEED_ADMIN_EMAIL,
             displayName: 'Admin',

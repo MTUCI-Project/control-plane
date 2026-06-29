@@ -37,9 +37,6 @@
 					"email": {
 						"type": "string"
 					},
-					"username": {
-						"type": "string"
-					},
 					"id": {
 						"type": "string"
 					}
@@ -52,7 +49,6 @@
 					"createdAt",
 					"displayName",
 					"email",
-					"username",
 					"id"
 				],
 				"type": "object"
@@ -66,12 +62,6 @@
 						"type": "string",
 						"nullable": true
 					},
-					"email": {
-						"type": "string"
-					},
-					"username": {
-						"type": "string"
-					},
 					"id": {
 						"type": "string"
 					}
@@ -79,7 +69,6 @@
 				"required": [
 					"createdAt",
 					"displayName",
-					"username",
 					"id"
 				],
 				"type": "object"
@@ -201,15 +190,13 @@
 					"displayName": {
 						"type": "string"
 					},
-					"username": {
-						"type": "string"
-					},
 					"email": {
 						"type": "string"
 					}
 				},
 				"required": [
-					"password"
+					"password",
+					"email"
 				],
 				"type": "object"
 			},
@@ -218,15 +205,13 @@
 					"password": {
 						"type": "string"
 					},
-					"username": {
-						"type": "string"
-					},
 					"email": {
 						"type": "string"
 					}
 				},
 				"required": [
-					"password"
+					"password",
+					"email"
 				],
 				"type": "object"
 			}
@@ -245,7 +230,7 @@
 		}
 	},
 	"info": {
-		"title": "backend",
+		"title": "control-plane",
 		"version": "0.0.1",
 		"contact": {}
 	},

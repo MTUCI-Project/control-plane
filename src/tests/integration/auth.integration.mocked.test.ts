@@ -19,7 +19,8 @@ vi.mock('../../domain/auth/token.service', () => ({
 vi.mock('../../domain/users/user.service', () => ({
     getUserSelf: vi.fn(async () => ({
         id: 'u1',
-        username: 'bob',
+        email: 'bob@example.com',
+        displayName: 'Bob',
         createdAt: new Date(),
         updatedAt: new Date(),
         isBanned: false,
@@ -28,7 +29,7 @@ vi.mock('../../domain/users/user.service', () => ({
     getUserRoleKeys: vi.fn(async () => ['user']),
     getUserPublicById: vi.fn(async () => ({
         id: 'u2',
-        username: 'someone',
+        displayName: 'Someone',
         createdAt: new Date(),
     })),
 }));
@@ -45,7 +46,8 @@ describe('auth endpoints (integration, mocked prisma)', () => {
     it('POST /auth/register -> 201 + AuthResponseDTO + sets cookies', async () => {
         (prismaMock.user.create as any).mockResolvedValue({
             id: 'u1',
-            username: 'bob',
+            email: 'bob@example.com',
+            displayName: 'Bob',
             createdAt: new Date(),
             updatedAt: new Date(),
             deletedAt: null,
@@ -58,7 +60,11 @@ describe('auth endpoints (integration, mocked prisma)', () => {
 
         const res = await request(app)
             .post('/auth/register')
-            .send({ username: 'bob', password: 'secret123' })
+            .send({
+                email: 'bob@example.com',
+                displayName: 'Bob',
+                password: 'secret123',
+            })
             .expect(201);
 
         expect(res.body.user).toBeTruthy();
@@ -84,7 +90,7 @@ describe('auth endpoints (integration, mocked prisma)', () => {
 
         const res = await request(app)
             .post('/auth/login')
-            .send({ username: 'bob', password: 'password123' })
+            .send({ email: 'bob@example.com', password: 'password123' })
             .expect(401);
 
         expect(res.body.error.code).toBe('INVALID_CREDENTIALS');
@@ -93,7 +99,8 @@ describe('auth endpoints (integration, mocked prisma)', () => {
     it('POST /auth/login -> 200 + sets cookies on success', async () => {
         (prismaMock.user.findUnique as any).mockResolvedValue({
             id: 'u1',
-            username: 'bob',
+            email: 'bob@example.com',
+            displayName: 'Bob',
             password: 'HASHED',
             deletedAt: null,
             isBanned: false,
@@ -103,7 +110,7 @@ describe('auth endpoints (integration, mocked prisma)', () => {
 
         const res = await request(app)
             .post('/auth/login')
-            .send({ username: 'bob', password: 'password123' })
+            .send({ email: 'bob@example.com', password: 'password123' })
             .expect(200);
 
         expect(res.body.user.id).toBe('u1');
@@ -124,7 +131,7 @@ describe('auth endpoints (integration, mocked prisma)', () => {
     it('POST /auth/login -> 400 VALIDATION_ERROR for bad body (tsoa/zod)', async () => {
         const res = await request(app)
             .post('/auth/login')
-            .send({ username: 123, password: null })
+            .send({ email: 123, password: null })
             .expect(400);
 
         expect(res.body.error.code).toBe('VALIDATION_ERROR');

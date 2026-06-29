@@ -27,7 +27,7 @@ describe('domain/users/user.service', () => {
         it('returns user if not deleted (no permission lookup)', async () => {
             prismaMock.user.findUnique.mockResolvedValue({
                 id: 'u1',
-                username: 'bob',
+                displayName: 'Bob',
                 createdAt: new Date(),
                 deletedAt: null,
             });
@@ -36,14 +36,14 @@ describe('domain/users/user.service', () => {
                 userId: 'u1',
                 principal: undefined,
             });
-            expect(out).toMatchObject({ id: 'u1', username: 'bob' });
+            expect(out).toMatchObject({ id: 'u1', displayName: 'Bob' });
             expect(prismaMock.permission.findMany).not.toHaveBeenCalled();
         });
 
         it('hides deleted user if principal lacks USERS_READ_DELETED', async () => {
             prismaMock.user.findUnique.mockResolvedValue({
                 id: 'u1',
-                username: 'bob',
+                displayName: 'Bob',
                 createdAt: new Date(),
                 deletedAt: new Date(),
             });
@@ -64,7 +64,7 @@ describe('domain/users/user.service', () => {
         it('returns deleted user if principal has USERS_READ_DELETED', async () => {
             prismaMock.user.findUnique.mockResolvedValue({
                 id: 'u1',
-                username: 'bob',
+                displayName: 'Bob',
                 createdAt: new Date(),
                 deletedAt: new Date(),
             });
@@ -92,7 +92,8 @@ describe('domain/users/user.service', () => {
         it('returns null if deleted', async () => {
             prismaMock.user.findUnique.mockResolvedValue({
                 id: 'u1',
-                username: 'bob',
+                email: 'bob@example.com',
+                displayName: 'Bob',
                 createdAt: new Date(),
                 updatedAt: new Date(),
                 isBanned: false,
@@ -105,7 +106,8 @@ describe('domain/users/user.service', () => {
         it('returns user if active', async () => {
             prismaMock.user.findUnique.mockResolvedValue({
                 id: 'u1',
-                username: 'bob',
+                email: 'bob@example.com',
+                displayName: 'Bob',
                 createdAt: new Date(),
                 updatedAt: new Date(),
                 isBanned: false,
@@ -113,7 +115,7 @@ describe('domain/users/user.service', () => {
             });
 
             const out = await getUserSelf('u1');
-            expect(out).toMatchObject({ id: 'u1', username: 'bob' });
+            expect(out).toMatchObject({ id: 'u1', email: 'bob@example.com' });
         });
     });
 

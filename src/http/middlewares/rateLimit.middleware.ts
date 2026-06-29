@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { RateLimiterRedis } from 'rate-limiter-flexible';
 import { redis } from '../../lib/redis';
 import { apiError } from '../errors/ApiError';
+import { env } from '../../config/env';
 
 // ---------- helpers ----------
 function clientIp(req: Request) {
@@ -17,11 +18,11 @@ function keyByUserOrIp(req: Request) {
     return userId ? `u:${userId}` : keyByIp(req);
 }
 
-function usernameKey(req: Request) {
-    const username = String((req as any).body?.username ?? (req as any).body?.email ?? '')
+function emailKey(req: Request) {
+    const email = String((req as any).body?.email ?? '')
         .trim()
         .toLowerCase();
-    return `u:${username || 'unknown'}`;
+    return `email:${email || 'unknown'}`;
 }
 
 // ---------- GENERAL limiter ----------
@@ -37,6 +38,7 @@ export async function generalRateLimit(
     _res: Response,
     next: NextFunction,
 ) {
+    if (env.NODE_ENV === 'test') return next();
     if (req.path.startsWith('/auth')) return next();
 
     try {
@@ -60,6 +62,7 @@ export async function authRateLimit(
     _res: Response,
     next: NextFunction,
 ) {
+    if (env.NODE_ENV === 'test') return next();
     try {
         await authLimiter.consume(keyByIp(req), 1);
         return next();
@@ -82,7 +85,7 @@ const loginByUser = new RateLimiterRedis({
     storeClient: redis as any,
     keyPrefix: 'rl:login:user',
     points: 10,
-    duration: 60, // 10/min per username
+    duration: 60, // 10/min per email
 });
 
 export async function loginRateLimit(
@@ -90,10 +93,11 @@ export async function loginRateLimit(
     _res: Response,
     next: NextFunction,
 ) {
+    if (env.NODE_ENV === 'test') return next();
     try {
         await Promise.all([
             loginByIp.consume(keyByIp(req), 1),
-            loginByUser.consume(usernameKey(req), 1),
+            loginByUser.consume(emailKey(req), 1),
         ]);
         return next();
     } catch {

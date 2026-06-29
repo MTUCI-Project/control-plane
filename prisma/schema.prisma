@@ -147,6 +147,9 @@ model Station {
 
   desiredState StationDesiredState @default(idle)
   playbackMode PlaybackMode        @default(sequential)
+  outputBitrateKbps Int            @default(192)
+  transitionDefaults Json?
+  announcementProfile Json?
 
   activePlaylistId  String?
   pendingPlaylistId String?
