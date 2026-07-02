@@ -155,6 +155,18 @@ export async function getPublicStationBySlug(slug: string) {
     return station;
 }
 
+export async function getStationRuntime(userId: string, stationId: string) {
+    const station = await ensureStationOwner(stationId, userId);
+
+    return {
+        desiredState: station.desiredState,
+        runtime:
+            typeof station.runtimeSnapshot === 'object'
+                ? station.runtimeSnapshot
+                : {},
+    };
+}
+
 export async function createStation(userId: string, input: any) {
     const count = await prisma.station.count({
         where: { ownerId: userId, deletedAt: null },

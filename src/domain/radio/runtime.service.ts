@@ -28,6 +28,64 @@ function parsePayload(raw?: string) {
     }
 }
 
+function extractNowPlaying(type: string, payload: any, previous: any) {
+    const runtime = {
+        ...(previous ?? {}),
+    };
+
+    switch (type) {
+        case 'track.started':
+        case 'track.playing': {
+            const track = payload?.track ?? payload ?? {};
+
+            runtime.currentTrack = {
+                itemId: track.itemId ?? null,
+                title: track.title ?? null,
+                artist: track.artist ?? null,
+                startedAt:
+                    track.startedAt ??
+                    payload?.startedAt ??
+                    new Date().toISOString(),
+                durationMs: track.durationMs ?? null,
+                metadata: track.metadata ?? {},
+            };
+
+            runtime.state = 'playing';
+            break;
+        }
+
+        case 'track.finished':
+            runtime.previousTrack = runtime.currentTrack ?? null;
+            runtime.currentTrack = null;
+            break;
+
+        case 'station.started':
+            runtime.state = 'playing';
+            break;
+
+        case 'station.stopped':
+            runtime.state = 'stopped';
+            runtime.currentTrack = null;
+            break;
+
+        case 'queue.updated':
+            runtime.queue = payload?.tracks ?? payload?.queue ?? [];
+            break;
+
+        case 'queue.low':
+            runtime.queueLength =
+                payload?.remaining ??
+                payload?.queueLength ??
+                runtime.queueLength;
+            break;
+    }
+
+    runtime.lastEvent = type;
+    runtime.updatedAt = new Date().toISOString();
+
+    return runtime;
+}
+
 export async function handleEngineEvent(fields: Record<string, string>) {
     const eventId = fields.eventId;
     if (!eventId) return;
@@ -69,10 +127,16 @@ export async function handleEngineEvent(fields: Record<string, string>) {
         });
 
     if (station) {
+        const runtime = extractNowPlaying(
+            fields.type,
+            payload,
+            station.runtimeSnapshot,
+        );
+
         await prisma.station.update({
             where: { id: station.id },
             data: {
-                runtimeSnapshot: payload as any,
+                runtimeSnapshot: runtime as any,
                 lastEngineEventId: eventId,
             },
         });
