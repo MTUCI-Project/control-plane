@@ -45,6 +45,7 @@ npm run build
 ## Конфигурация
 
 - `DATABASE_URL` — PostgreSQL для пользователей, RBAC, станций, плейлистов и событий.
+- `CORS_ORIGIN` — origin фронта, который будет ходить в backend с cookie-auth.
 - `REDIS_HOST`, `REDIS_PORT` — Redis Streams для событий `radio-engine` и TTS.
 - `MINIO_*` — S3-compatible storage для треков и объявлений.
 - `RADIO_ENGINE_URL`, `RADIO_ENGINE_TOKEN` — HTTP API media worker.
@@ -94,6 +95,43 @@ HTTP API описывается через tsoa-контроллеры в `src/h
 
 ```bash
 npm run tsoa:gen
+```
+
+## Production Docker
+
+Backend собирается multi-stage Dockerfile в отдельный контейнер. Compose включает Postgres, Redis и MinIO, которые поднимаются вместе с app-контейнером.
+
+2. Соберать и запустить:
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d
+   ```
+
+3. Применить миграции Prisma (один раз после первого запуска):
+   ```bash
+   docker compose -f docker-compose.prod.yml exec app npx prisma migrate deploy
+   ```
+
+4. (Опционально) Засей тестовых пользователей:
+   ```bash
+   docker compose -f docker-compose.prod.yml exec app npx prisma db seed
+   ```
+
+### Архитектура деплоя
+
+- Backend (`:3000`) — контейнер в compose, общается с Postgres, Redis и MinIO внутри сети.
+- Frontend — отдельно; может быть static Vite build на Nginx или React контейнер. Ходит в backend по `CORS_ORIGIN`.
+- (Опционально) Reverse proxy (Nginx/Traefik) — перед backend/frontend, если нужен один домен.
+
+Пример Nginx:
+```nginx
+upstream backend { server control-plane:3000; }
+upstream frontend { server frontend-web:3000; }
+server {
+    listen 80;
+    server_name example.com;
+    location / { proxy_pass http://frontend; }
+    location /api { proxy_pass http://backend; }
+}
 ```
 
 Swagger содержит теги `Auth`, `Users`, `Radio`, `Admin`, `Health`, security-схемы для cookie auth и описания основных frontend/runtime endpoints. В OpenAPI `servers` оставлен same-origin `/`, поэтому Swagger UI больше не склеивает URL вида `https://http://...` и отправляет запросы на тот же host, где открыты `/docs`.
