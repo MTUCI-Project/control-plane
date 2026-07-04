@@ -38,7 +38,7 @@ async function loadUserPermissions(userId: string): Promise<string[]> {
         select: { key: true },
     });
 
-    return Array.from(new Set(rows.map((r) => r.key)));
+    return Array.from(new Set(rows.map((r: { key: string }) => r.key)));
 }
 
 function hasAll(perms: string[], required: string[]) {

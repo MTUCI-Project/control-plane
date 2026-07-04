@@ -16,7 +16,7 @@ npm run dev
 Полезные адреса:
 
 - API: `http://localhost:3000`
-- Swagger в dev: `http://localhost:3000/docs`
+- Swagger в dev: `http://localhost:3000/docs` (генерируется tsoa из `src/http/controllers/*.ts`)
 - MinIO console: `http://localhost:9001`
 - RedisInsight: `http://localhost:8001`
 - Adminer: `http://localhost:8080`
@@ -27,6 +27,20 @@ npm run dev
 npm test -- --run
 npm run build
 ```
+
+## Документация
+
+Подробные контракты вынесены в `docs/`:
+
+- [API overview](./docs/api.md) — HTTP endpoints для фронта, публичного плеера и админки.
+- [HTTP contracts](./docs/contracts.md) — DTO, примеры request/response и совместимость с `radio-engine`.
+- [WebSocket runtime](./docs/websocket.md) — realtime текущего трека, прогресса и ошибок станции.
+- [RBAC](./docs/rbac.md) — роли, permissions и ownership rules.
+- [Rate limits](./docs/rate-limits.md) — текущие лимиты и рекомендации для фронта.
+- [Radio-engine HTTP contract](./docs/engine-contract.md) — payload, который control-plane отправляет в engine.
+- [Radio-engine events](./docs/radio-engine-events.md) — Redis Stream events и правила now-playing.
+
+Репозиторий: https://github.com/MTUCI-Project/control-plane (`main`).
 
 ## Конфигурация
 
@@ -58,16 +72,43 @@ Permission keys — единый источник прав для routes, seed �
 
 - `admin`: все permissions.
 - `moderator`: чтение пользователей, deleted users, ban/unban, чтение ролей/permissions, просмотр всех станций, плейлистов и engine events.
-- `user`: действия только со своими ресурсами: станции, плейлисты, расписания, playback, объявления.
+- `user`: базовая роль для всех новых регистраций; действия только со своими ресурсами: станции, runtime, плейлисты, библиотека треков, очередь, расписания, playback, объявления.
 
 Ключевые permissions:
 
 - Users: `users.read`, `users.read_deleted`, `users.ban`, `users.manage`
 - Roles: `roles.read`, `roles.manage`, `roles.assign`, `permissions.read`
-- Stations: `stations.read`, `stations.create`, `stations.update`, `stations.delete`, `stations.playback`, `stations.read_all`, `stations.manage_all`
-- Playlists: `playlists.read`, `playlists.manage`, `playlists.read_all`, `playlists.manage_all`
+- Stations/runtime: `stations.read`, `stations.create`, `stations.update`, `stations.delete`, `stations.playback`, `stations.read_all`, `stations.manage_all`, `runtime.read`
+- Playlists/library/queue: `playlists.read`, `playlists.manage`, `playlists.read_all`, `playlists.manage_all`, `library.read`, `library.manage`, `queue.read`, `queue.manage`
 - Radio ops: `schedules.manage`, `announcements.manage`, `announcements.manage_all`
 - Engine events: `engine_events.read`, `engine_events.read_all`
+
+Полная таблица ролей и назначение каждого permission описаны в [docs/rbac.md](./docs/rbac.md). Permission для каждого HTTP/WS endpoint указаны в [docs/api.md](./docs/api.md).
+
+
+## TSOA и Swagger
+
+HTTP API описывается через tsoa-контроллеры в `src/http/controllers`. Express-router файлы больше не монтируются в `createApp`: middleware rate-limit/cors/cookies остается в Express, а endpoint-роутинг делает только `RegisterRoutes`.
+
+Для обновления OpenAPI и generated routes:
+
+```bash
+npm run tsoa:gen
+```
+
+Swagger содержит теги `Auth`, `Users`, `Radio`, `Admin`, `Health`, security-схемы для cookie auth и описания основных frontend/runtime endpoints. В OpenAPI `servers` оставлен same-origin `/`, поэтому Swagger UI больше не склеивает URL вида `https://http://...` и отправляет запросы на тот же host, где открыты `/docs`.
+
+## Runtime / now playing
+
+Текущий трек ищется по свежим событиям radio-engine в Redis Stream `ENGINE_EVENTS_STREAM` через reverse scan. Поиск пропускает служебные события очереди, но сохраняет queue hints; терминальные события вроде `track.finished`/`station.stopped` корректно возвращают отсутствие текущего трека. Если в Redis нет подходящего свежего события, API возвращает fallback из `Station.runtimeSnapshot`, который заполняется consumer-ом событий.
+
+Полезные frontend endpoints:
+
+- `GET /public/stations/:slug/runtime` — публичный runtime станции: stream URL, состояние, текущий/предыдущий трек, очередь, источник данных.
+- `GET /public/stations/:slug/current-track` — только текущий трек для публичного плеера.
+- `GET /stations/:id/runtime` — runtime своей станции.
+- `GET /stations/:id/current-track` — текущий трек своей станции.
+- `GET /stations/:id/dashboard` — агрегат для кабинета: станция, runtime, активный плейлист, расписание и счетчики.
 
 ## Пользовательское API
 
@@ -86,9 +127,14 @@ Auth:
 Станции и эфир:
 
 - `GET /public/stations/:slug`
+- `GET /public/stations/:slug/runtime`
+- `GET /public/stations/:slug/current-track`
 - `GET /stations`
 - `POST /stations`
 - `GET /stations/:id`
+- `GET /stations/:id/dashboard`
+- `GET /stations/:id/runtime`
+- `GET /stations/:id/current-track`
 - `PATCH /stations/:id`
 - `DELETE /stations/:id`
 - `POST /stations/:id/start`
@@ -181,3 +227,51 @@ Control-plane использует HTTP API engine:
 - `announcementProfile` для ducking/EQ/limiter объявлений.
 
 Очередь всегда ограничена пятью треками, потому что engine хранит текущий трек отдельно и небольшое runtime-окно.
+
+Важно по совместимости: `radio-engine` строго валидирует queue JSON. В `tracks[]` нельзя отправлять неизвестные top-level поля. `durationMs` не отправляется рядом с `itemId/media/title/artist`; для runtime API длительность берется из БД и, если нужно для событий, хранится в `metadata.durationMs` строкой.
+
+## Library / Queue API для фронта
+
+Треки вынесены в отдельное API библиотеки. В текущей модели БД трек — это `PlaylistItem`, поэтому библиотека возвращает все загруженные пользователем элементы плейлистов вместе с контекстом станции и плейлиста.
+
+Library (`library.read` для чтения, `library.manage` для изменения):
+
+- `GET /library/tracks?stationId=&playlistId=&q=&limit=&offset=` — все доступные пользователю загруженные треки.
+- `GET /library/tracks/:id` — один трек с контекстом станции/плейлиста.
+- `PATCH /library/tracks/:id` — изменить `title`, `artist`, `metadata`.
+- `DELETE /library/tracks/:id` — удалить трек из плейлиста и перепаковать позиции.
+
+Queue текущей станции — это активный плейлист станции (`queue.read` для чтения, `queue.manage` для изменения):
+
+- `GET /stations/:stationId/queue` — текущий редактируемый порядок active playlist.
+- `PATCH /stations/:stationId/queue/reorder` — полный reorder, body: `{ "itemIds": ["..."] }`.
+- `POST /stations/:stationId/queue/next` — добавить библиотечный трек следующим, body: `{ "trackId": "..." }`. Если трек уже в active playlist, он перемещается; если из другого плейлиста — создается новый queue item с тем же media object.
+- `DELETE /stations/:stationId/queue/items/:itemId` — удалить item из активной очереди.
+- `POST /stations/:stationId/queue/shuffle` — перемешать active playlist, включить `playbackMode=shuffle`, вернуть свежий random `seed` и новый порядок `itemIds`.
+
+Shuffle в runtime больше не использует `array.sort(() => Math.random() - 0.5)`. Очередь строится через Fisher–Yates на `crypto.randomInt`, а `shuffleCursor` хранит свежий random `seed`, порядок и `nextIndex`, чтобы refill не повторял один и тот же трек без необходимости.
+
+## WebSocket runtime
+
+Для фронта добавлен WebSocket без отдельной внешней зависимости:
+
+- `ws://localhost:3000/ws/stations/:id/runtime` — приватный runtime своей станции. Auth: cookie `accessToken` или query `?token=...`; нужен `runtime.read`.
+- `ws://localhost:3000/ws/public/stations/:slug/runtime` — публичный runtime публичной станции.
+
+Сервер отправляет:
+
+```json
+{ "type": "hello", "stationId": "...", "public": false }
+```
+
+Затем примерно раз в секунду:
+
+```json
+{ "type": "runtime", "stationId": "...", "data": { "currentTrack": { "elapsedMs": 12345, "progress": 0.42 } } }
+```
+
+Если radio-engine прислал frontend-visible ошибку вроде `media.failure`, дополнительно отправляется:
+
+```json
+{ "type": "station.error", "stationId": "...", "error": { "code": "DECODE_FAILED", "message": "Track could not be decoded" } }
+```

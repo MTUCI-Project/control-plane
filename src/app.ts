@@ -10,6 +10,7 @@ import { env } from './config/env';
 import { requestIdMiddleware } from './http/middlewares/requestId.middleware';
 import { notFoundMiddleware } from './http/middlewares/notFound.middleware';
 import { errorMiddleware } from './http/middlewares/error.middleware';
+import { upload } from './http/middlewares/upload.middleware';
 
 import { RegisterRoutes } from './generated/routes';
 import swaggerSpec from './generated/swagger.json';
@@ -21,9 +22,6 @@ import {
     authRateLimit,
     loginRateLimit,
 } from './http/middlewares/rateLimit.middleware';
-import { createAuthRouter } from './http/routes/auth.routes';
-import { createRadioRouter } from './http/routes/radio.routes';
-import { createAdminRouter } from './http/routes/admin.routes';
 
 export function createApp() {
     const app = express();
@@ -100,11 +98,7 @@ export function createApp() {
 
     api.use(generalRateLimit);
 
-    api.use(createAuthRouter());
-    api.use(createAdminRouter());
-    api.use(createRadioRouter());
-
-    RegisterRoutes(api);
+    RegisterRoutes(api, { multer: upload });
 
     app.use(api);
 

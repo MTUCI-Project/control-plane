@@ -1,5 +1,30 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import request from 'supertest';
+
+
+vi.mock('@prisma/client', () => ({
+    Prisma: {
+        PrismaClientKnownRequestError: class PrismaClientKnownRequestError extends Error {
+            code: string;
+            clientVersion: string;
+            meta?: unknown;
+            constructor(message: string, args: { code: string; clientVersion: string; meta?: unknown }) {
+                super(message);
+                this.code = args.code;
+                this.clientVersion = args.clientVersion;
+                this.meta = args.meta;
+            }
+        },
+    },
+}));
+vi.mock('../../lib/prisma', () => ({
+    prisma: {
+        user: { findUnique: vi.fn() },
+        permission: { findMany: vi.fn() },
+    },
+}));
+vi.mock('../../lib/redis', () => ({ redis: { xrevrange: vi.fn() } }));
+
 import { createApp } from '../../app';
 
 describe('app (integration)', () => {

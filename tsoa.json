@@ -1,24 +1,60 @@
 {
     "entryFile": "src/app.ts",
-    "controllerPathGlobs": ["src/http/controllers/*.ts"],
-
+    "controllerPathGlobs": [
+        "src/http/controllers/*.ts"
+    ],
     "spec": {
         "outputDirectory": "src/generated",
         "specVersion": 3,
+        "name": "Oncast Control Plane API",
+        "version": "0.1.0",
+        "description": "Backend API for Oncast online-radio control plane: auth, RBAC, stations, playlists, schedules, announcements, radio-engine events and frontend runtime endpoints.",
+        "operationIdTemplate": "{{controllerName}}_{{method.name}}",
+        "tags": [
+            {
+                "name": "Auth",
+                "description": "Registration, login, refresh and logout with httpOnly cookies and optional bearer tokens for non-browser clients."
+            },
+            {
+                "name": "Users",
+                "description": "Current user and public user profile endpoints."
+            },
+            {
+                "name": "Radio",
+                "description": "Station, playlist, schedule, announcement and now-playing endpoints used by the frontend/player."
+            },
+            {
+                "name": "Library",
+                "description": "Uploaded track library endpoints for frontend media browsers and track metadata management."
+            },
+            {
+                "name": "Queue",
+                "description": "Editable active playlist queue endpoints: read, reorder, remove, add next and shuffle."
+            },
+            {
+                "name": "Admin",
+                "description": "Administrative endpoints protected by RBAC permissions."
+            },
+            {
+                "name": "Health",
+                "description": "Health checks for API, PostgreSQL, Redis and object storage."
+            }
+        ],
         "securityDefinitions": {
             "cookieAuth": {
                 "type": "apiKey",
                 "in": "cookie",
-                "name": "accessToken"
+                "name": "accessToken",
+                "description": "JWT access token stored in the accessToken httpOnly cookie. In non-production environments Authorization: Bearer is accepted as a developer fallback."
             },
             "optionalCookieAuth": {
                 "type": "apiKey",
                 "in": "cookie",
-                "name": "accessToken"
+                "name": "accessToken",
+                "description": "Optional JWT access token. Missing or invalid token is treated as guest access unless a permission scope is required."
             }
         }
     },
-
     "routes": {
         "routesDir": "src/generated",
         "authenticationModule": "src/http/tsoa/authentication.ts"

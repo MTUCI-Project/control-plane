@@ -2,10 +2,62 @@ import { prisma } from '../../lib/prisma';
 import { hashPassword, verifyPassword } from './password.service';
 import { signAccessToken, signRefreshToken } from './token.service';
 import { apiError } from '../../http/errors/ApiError';
+import { getUserAuthProfile } from '../users/user.service';
+import {
+    PERMISSION_DESCRIPTIONS,
+    ROLE_KEYS,
+    USER_ROLE_PERMISSIONS,
+} from './permissions';
+
+async function ensureDefaultUserRole() {
+    const permissions = USER_ROLE_PERMISSIONS;
+
+    await prisma.permission.createMany({
+        data: permissions.map((key) => ({
+            key,
+            description: PERMISSION_DESCRIPTIONS[key],
+        })),
+        skipDuplicates: true,
+    });
+
+    const role = await prisma.role.upsert({
+        where: { key: ROLE_KEYS.USER },
+        update: {
+            name: 'User',
+            description: 'Default role for newly registered users.',
+            isSystem: true,
+        },
+        create: {
+            key: ROLE_KEYS.USER,
+            name: 'User',
+            description: 'Default role for newly registered users.',
+            isSystem: true,
+        },
+    });
+
+    const rows = await prisma.permission.findMany({
+        where: { key: { in: permissions } },
+        select: { id: true, key: true },
+    });
+    const idByKey = new Map(rows.map((p: { id: string; key: string }) => [p.key, p.id]));
+
+    const rolePermissionRows = permissions
+        .map((key) => idByKey.get(key))
+        .filter((permissionId): permissionId is string => Boolean(permissionId))
+        .map((permissionId) => ({ roleId: role.id, permissionId }));
+
+    if (rolePermissionRows.length) {
+        await prisma.rolePermission.createMany({
+            data: rolePermissionRows,
+            skipDuplicates: true,
+        });
+    }
+
+    return role;
+}
 
 async function assignDefaultRole(userId: string) {
-    const role = await prisma.role.findUnique({ where: { key: 'user' } });
-    if (!role) return;
+    const role = await ensureDefaultUserRole();
 
     await prisma.roleAssignment.upsert({
         where: { userId_roleId: { userId, roleId: role.id } },
@@ -35,10 +87,15 @@ export async function registerUser(input: {
 
     await assignDefaultRole(user.id);
 
+    const profile = await getUserAuthProfile(user.id);
+    if (!profile) {
+        throw apiError(500, 'USER_PROFILE_NOT_FOUND', 'Created user profile not found');
+    }
+
     const token = signAccessToken({ sub: user.id });
     const refreshToken = signRefreshToken({ sub: user.id });
 
-    return { user, token, refreshToken };
+    return { user: profile, token, refreshToken };
 }
 
 export async function loginUser(input: { email: string; password: string }) {
@@ -72,8 +129,13 @@ export async function loginUser(input: { email: string; password: string }) {
         throw apiError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
     }
 
+    const profile = await getUserAuthProfile(user.id);
+    if (!profile) {
+        throw apiError(401, 'INVALID_CREDENTIALS', 'Invalid email or password');
+    }
+
     const token = signAccessToken({ sub: user.id });
     const refreshToken = signRefreshToken({ sub: user.id });
 
-    return { user, token, refreshToken };
+    return { user: profile, token, refreshToken };
 }

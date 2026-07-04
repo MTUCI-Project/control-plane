@@ -19,6 +19,27 @@ export type EngineTrack = {
     };
 };
 
+export function toEngineTrackPayload(track: EngineTrack): EngineTrack {
+    return {
+        itemId: track.itemId,
+        media: {
+            bucket: track.media.bucket,
+            objectKey: track.media.objectKey,
+            versionId: track.media.versionId,
+        },
+        title: track.title,
+        artist: track.artist,
+        metadata: track.metadata ?? {},
+        transitionIn: track.transitionIn
+            ? {
+                  type: track.transitionIn.type,
+                  durationMs: track.transitionIn.durationMs,
+                  curve: track.transitionIn.curve,
+              }
+            : undefined,
+    };
+}
+
 export type EngineStationRequest = {
     name: string;
     description?: string | null;
@@ -88,7 +109,7 @@ export class RadioEngineClient {
             `/v1/stations/${params.stationId}/queue`,
             {
                 revision: params.revision,
-                tracks: params.tracks,
+                tracks: params.tracks.map(toEngineTrackPayload),
                 correlationId: params.correlationId,
             },
         );

@@ -2,7 +2,13 @@ import 'dotenv/config';
 import { prisma } from '../src/lib/prisma';
 import { hashPassword } from '../src/domain/auth/password.service';
 import { env } from '../src/config/env';
-import { Permission } from '../src/domain/auth/permissions';
+import {
+    MODERATOR_ROLE_PERMISSIONS,
+    Permission,
+    PERMISSION_DESCRIPTIONS,
+    ROLE_KEYS,
+    USER_ROLE_PERMISSIONS,
+} from '../src/domain/auth/permissions';
 
 async function upsertUser(params: {
     email: string;
@@ -32,17 +38,20 @@ async function upsertUser(params: {
 async function upsertRole(params: {
     key: string;
     name: string;
+    description?: string;
     isSystem?: boolean;
 }) {
     return prisma.role.upsert({
         where: { key: params.key },
         update: {
             name: params.name,
+            description: params.description ?? null,
             isSystem: params.isSystem ?? true,
         },
         create: {
             key: params.key,
             name: params.name,
+            description: params.description ?? null,
             isSystem: params.isSystem ?? true,
         },
     });
@@ -51,10 +60,15 @@ async function upsertRole(params: {
 async function ensurePermissions() {
     const keys = Object.values(Permission);
 
-    await prisma.permission.createMany({
-        data: keys.map((key) => ({ key })),
-        skipDuplicates: true,
-    });
+    await Promise.all(
+        keys.map((key) =>
+            prisma.permission.upsert({
+                where: { key },
+                update: { description: PERMISSION_DESCRIPTIONS[key] },
+                create: { key, description: PERMISSION_DESCRIPTIONS[key] },
+            }),
+        ),
+    );
 
     const rows = await prisma.permission.findMany({
         where: { key: { in: keys } },
@@ -103,18 +117,21 @@ async function main() {
 
     // ===== ROLES =====
     const adminRole = await upsertRole({
-        key: 'admin',
+        key: ROLE_KEYS.ADMIN,
         name: 'Admin',
+        description: 'Full system access. Has every permission.',
         isSystem: true,
     });
     const userRole = await upsertRole({
-        key: 'user',
+        key: ROLE_KEYS.USER,
         name: 'User',
+        description: 'Default role for new registrations. Can manage own stations, library, queue and playback.',
         isSystem: true,
     });
     const moderatorRole = await upsertRole({
-        key: 'moderator',
+        key: ROLE_KEYS.MODERATOR,
         name: 'Moderator',
+        description: 'Read/moderation access across users, stations and engine events without full mutation rights.',
         isSystem: true,
     });
 
@@ -124,36 +141,11 @@ async function main() {
 
     await setRolePermissions(
         moderatorRole.id,
-        [
-            Permission.USERS_READ,
-            Permission.USERS_READ_DELETED,
-            Permission.USERS_BAN,
-            Permission.ROLES_READ,
-            Permission.PERMISSIONS_READ,
-            Permission.STATIONS_READ_ALL,
-            Permission.PLAYLISTS_READ_ALL,
-            Permission.ENGINE_EVENTS_READ_ALL,
-        ],
+        MODERATOR_ROLE_PERMISSIONS,
         permIdByKey,
     );
 
-    await setRolePermissions(
-        userRole.id,
-        [
-            Permission.USERS_READ,
-            Permission.STATIONS_READ,
-            Permission.STATIONS_CREATE,
-            Permission.STATIONS_UPDATE,
-            Permission.STATIONS_DELETE,
-            Permission.STATIONS_PLAYBACK,
-            Permission.PLAYLISTS_READ,
-            Permission.PLAYLISTS_MANAGE,
-            Permission.SCHEDULES_MANAGE,
-            Permission.ANNOUNCEMENTS_MANAGE,
-            Permission.ENGINE_EVENTS_READ,
-        ],
-        permIdByKey,
-    );
+    await setRolePermissions(userRole.id, USER_ROLE_PERMISSIONS, permIdByKey);
 
     // ===== USERS =====
 

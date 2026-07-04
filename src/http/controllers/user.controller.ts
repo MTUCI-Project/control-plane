@@ -6,9 +6,8 @@ import { apiError } from '../errors/ApiError';
 import { userIdParamsSchema } from '../schemas/user.schemas';
 
 import {
+    getUserAuthProfile,
     getUserPublicById,
-    getUserRoleKeys,
-    getUserSelf,
 } from '../../domain/users/user.service';
 
 import { toUserPublicDTO, toUserSelfDTO } from '../dto/user.dto';
@@ -27,16 +26,10 @@ export class UsersController extends Controller {
     @Get('me')
     @Security('cookieAuth', [Scope.LOAD_PERMISSIONS])
     public async getMe(@Request() req: ExpressRequest): Promise<UserSelfDTO> {
-        const user = await getUserSelf(req.user!.id);
+        const user = await getUserAuthProfile(req.user!.id);
         if (!user) throw apiError(401, 'UNAUTHORIZED', 'User not found');
 
-        const roles = await getUserRoleKeys(req.user!.id);
-
-        return toUserSelfDTO({
-            ...user,
-            roles,
-            permissions: req.user?.permissions ?? [],
-        });
+        return toUserSelfDTO(user);
     }
 
     /**

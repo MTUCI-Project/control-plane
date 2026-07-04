@@ -7,12 +7,17 @@ export const prismaMock = {
     },
     role: {
         findUnique: vi.fn(),
+        upsert: vi.fn(),
     },
     roleAssignment: {
         upsert: vi.fn(),
         findMany: vi.fn(),
     },
+    rolePermission: {
+        createMany: vi.fn(),
+    },
     permission: {
+        createMany: vi.fn(),
         findMany: vi.fn(),
     },
 };

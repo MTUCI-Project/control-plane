@@ -28,6 +28,15 @@ function parsePayload(raw?: string) {
     }
 }
 
+function numberOrNull(value: unknown): number | null {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value === 'string' && value.trim()) {
+        const parsed = Number(value);
+        if (Number.isFinite(parsed)) return parsed;
+    }
+    return null;
+}
+
 function extractNowPlaying(type: string, payload: any, previous: any) {
     const runtime = {
         ...(previous ?? {}),
@@ -46,7 +55,11 @@ function extractNowPlaying(type: string, payload: any, previous: any) {
                     track.startedAt ??
                     payload?.startedAt ??
                     new Date().toISOString(),
-                durationMs: track.durationMs ?? null,
+                durationMs: numberOrNull(
+                    track.durationMs ??
+                        payload?.durationMs ??
+                        track.metadata?.durationMs,
+                ),
                 metadata: track.metadata ?? {},
             };
 

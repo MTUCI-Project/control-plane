@@ -55,8 +55,24 @@ export async function getUserSelf(userId: string) {
 export async function getUserRoleKeys(userId: string): Promise<string[]> {
     const rows = await prisma.roleAssignment.findMany({
         where: { userId },
-        select: { role: { select: { key: true, name: true } } },
+        select: { role: { select: { key: true } } },
     });
 
-    return rows.map((r) => r.role.key);
+    return rows.map((r: { role: { key: string } }) => r.role.key);
+}
+
+export async function getUserAuthProfile(userId: string) {
+    const user = await getUserSelf(userId);
+    if (!user) return null;
+
+    const [roles, permissions] = await Promise.all([
+        getUserRoleKeys(userId),
+        getPrincipalPermissions({ id: userId }),
+    ]);
+
+    return {
+        ...user,
+        roles,
+        permissions,
+    };
 }

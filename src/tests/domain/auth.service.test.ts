@@ -15,6 +15,7 @@ vi.mock('../../domain/auth/token.service', () => ({
 }));
 
 import { registerUser, loginUser } from '../../domain/auth/auth.service';
+import { USER_ROLE_PERMISSIONS } from '../../domain/auth/permissions';
 import {
     hashPassword,
     verifyPassword,
@@ -24,23 +25,53 @@ import {
     signRefreshToken,
 } from '../../domain/auth/token.service';
 
+function mockAuthProfile(overrides: Record<string, unknown> = {}) {
+    const now = new Date('2026-07-03T00:00:00.000Z');
+    (prismaMock.user.findUnique as any).mockResolvedValueOnce({
+        id: 'u1',
+        email: 'bob@example.com',
+        displayName: 'Bob',
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+        isBanned: false,
+        ...overrides,
+    });
+    (prismaMock.roleAssignment.findMany as any).mockResolvedValue([
+        { role: { key: 'user' } },
+    ]);
+    (prismaMock.permission.findMany as any).mockResolvedValue([
+        { key: 'stations.read' },
+    ]);
+}
+
 describe('domain/auth/auth.service', () => {
     beforeEach(() => {
         vi.clearAllMocks();
     });
 
     describe('registerUser', () => {
-        it('creates user with hashed password, assigns default role if exists, returns tokens', async () => {
+        it('creates user with hashed password, ensures and assigns default user role, returns tokens', async () => {
             (prismaMock.user.create as any).mockResolvedValue({
                 id: 'u1',
                 email: 'bob@example.com',
                 displayName: 'Bob',
                 password: 'HASHED',
             });
-            (prismaMock.role.findUnique as any).mockResolvedValue({
+            (prismaMock.permission.createMany as any).mockResolvedValue({ count: USER_ROLE_PERMISSIONS.length });
+            (prismaMock.role.upsert as any).mockResolvedValue({
                 id: 'r-user',
                 key: 'user',
             });
+            (prismaMock.permission.findMany as any)
+                .mockResolvedValueOnce(
+                    USER_ROLE_PERMISSIONS.map((key, index) => ({
+                        id: `perm-${index}`,
+                        key,
+                    })),
+                );
+            (prismaMock.rolePermission.createMany as any).mockResolvedValue({ count: USER_ROLE_PERMISSIONS.length });
+            mockAuthProfile();
 
             const out = await registerUser({
                 email: 'bob@example.com',
@@ -57,9 +88,22 @@ describe('domain/auth/auth.service', () => {
                 },
             });
 
-            expect(prismaMock.role.findUnique).toHaveBeenCalledWith({
+            expect(prismaMock.permission.createMany).toHaveBeenCalled();
+            expect(prismaMock.role.upsert).toHaveBeenCalledWith({
                 where: { key: 'user' },
+                update: {
+                    name: 'User',
+                    description: 'Default role for newly registered users.',
+                    isSystem: true,
+                },
+                create: {
+                    key: 'user',
+                    name: 'User',
+                    description: 'Default role for newly registered users.',
+                    isSystem: true,
+                },
             });
+            expect(prismaMock.rolePermission.createMany).toHaveBeenCalled();
             expect(prismaMock.roleAssignment.upsert).toHaveBeenCalledWith({
                 where: { userId_roleId: { userId: 'u1', roleId: 'r-user' } },
                 update: {},
@@ -74,24 +118,41 @@ describe('domain/auth/auth.service', () => {
                     id: 'u1',
                     email: 'bob@example.com',
                     displayName: 'Bob',
-                    password: 'HASHED',
+                    createdAt: new Date('2026-07-03T00:00:00.000Z'),
+                    updatedAt: new Date('2026-07-03T00:00:00.000Z'),
+                    deletedAt: null,
+                    isBanned: false,
+                    roles: ['user'],
+                    permissions: ['stations.read'],
                 },
                 token: 'ACCESS',
                 refreshToken: 'REFRESH',
             });
         });
 
-        it('skips default role assignment if role "user" does not exist', async () => {
+        it('creates and assigns default role even if seed has not run yet', async () => {
             (prismaMock.user.create as any).mockResolvedValue({
                 id: 'u1',
                 email: 'bob@example.com',
                 password: 'HASHED',
             });
-            (prismaMock.role.findUnique as any).mockResolvedValue(null);
+            (prismaMock.role.upsert as any).mockResolvedValue({
+                id: 'r-user',
+                key: 'user',
+            });
+            (prismaMock.permission.findMany as any).mockResolvedValueOnce([
+                { id: 'perm-runtime', key: 'runtime.read' },
+            ]);
+            mockAuthProfile({ displayName: null });
 
             await registerUser({ email: 'bob@example.com', password: 'secret' });
 
-            expect(prismaMock.roleAssignment.upsert).not.toHaveBeenCalled();
+            expect(prismaMock.role.upsert).toHaveBeenCalled();
+            expect(prismaMock.roleAssignment.upsert).toHaveBeenCalledWith({
+                where: { userId_roleId: { userId: 'u1', roleId: 'r-user' } },
+                update: {},
+                create: { userId: 'u1', roleId: 'r-user' },
+            });
         });
     });
 
@@ -170,15 +231,17 @@ describe('domain/auth/auth.service', () => {
         });
 
         it('returns tokens on success', async () => {
-            (prismaMock.user.findUnique as any).mockResolvedValue({
-                id: 'u1',
-                email: 'bob@example.com',
-                password: 'HASH',
-                deletedAt: null,
-                isBanned: false,
-                createdAt: new Date(),
-                updatedAt: new Date(),
-            });
+            (prismaMock.user.findUnique as any)
+                .mockResolvedValueOnce({
+                    id: 'u1',
+                    email: 'bob@example.com',
+                    password: 'HASH',
+                    deletedAt: null,
+                    isBanned: false,
+                    createdAt: new Date(),
+                    updatedAt: new Date(),
+                });
+            mockAuthProfile();
             (verifyPassword as any).mockResolvedValue(true);
 
             const out = await loginUser({ email: 'bob@example.com', password: 'ok' });

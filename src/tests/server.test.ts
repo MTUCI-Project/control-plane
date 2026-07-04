@@ -58,6 +58,15 @@ describe('server.ts', () => {
         vi.doMock('../lib/prisma', () => ({
             prisma: { $disconnect: disconnect },
         }));
+        vi.doMock('../domain/radio/runtime.service', () => ({
+            startRadioRuntime: vi.fn(() => vi.fn()),
+        }));
+        vi.doMock('../http/ws/radio.ws', () => ({
+            attachRadioWebSocketServer: vi.fn(() => vi.fn()),
+        }));
+        vi.doMock('../lib/redis', () => ({
+            redis: { disconnect: vi.fn() },
+        }));
 
         vi.resetModules();
         await import('../server');
@@ -106,6 +115,15 @@ describe('server.ts', () => {
         }));
         vi.doMock('../lib/prisma', () => ({
             prisma: { $disconnect: vi.fn() },
+        }));
+        vi.doMock('../domain/radio/runtime.service', () => ({
+            startRadioRuntime: vi.fn(() => vi.fn()),
+        }));
+        vi.doMock('../http/ws/radio.ws', () => ({
+            attachRadioWebSocketServer: vi.fn(() => vi.fn()),
+        }));
+        vi.doMock('../lib/redis', () => ({
+            redis: { disconnect: vi.fn() },
         }));
 
         vi.resetModules();

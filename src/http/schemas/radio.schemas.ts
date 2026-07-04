@@ -102,3 +102,21 @@ export const createTtsAnnouncementSchema = z.object({
 export const createAudioAnnouncementSchema = z.object({
     title: z.string().trim().max(200).optional(),
 });
+
+export const updateTrackSchema = z.object({
+    title: z.string().trim().max(200).optional(),
+    artist: z.string().trim().max(200).optional(),
+    metadata: z.record(z.any()).optional(),
+});
+
+export const listLibraryTracksQuerySchema = z.object({
+    stationId: z.string().uuid().optional(),
+    playlistId: z.string().uuid().optional(),
+    q: z.string().trim().max(120).optional(),
+    limit: z.coerce.number().int().min(1).max(200).default(50),
+    offset: z.coerce.number().int().min(0).default(0),
+});
+
+export const addTrackNextSchema = z.object({
+    trackId: z.string().uuid(),
+});

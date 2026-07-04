@@ -24,5 +24,5 @@ export async function getPrincipalPermissions(
         select: { key: true },
     });
 
-    return Array.from(new Set(rows.map((r) => r.key)));
+    return Array.from(new Set(rows.map((r: { key: string }) => r.key)));
 }

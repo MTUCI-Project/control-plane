@@ -1,8 +1,26 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { ZodError, z } from 'zod';
 import jwt from 'jsonwebtoken';
 import { Prisma } from '@prisma/client';
 import { ValidateError } from 'tsoa';
+
+
+vi.mock('@prisma/client', () => ({
+    Prisma: {
+        PrismaClientValidationError: class PrismaClientValidationError extends Error {},
+        PrismaClientKnownRequestError: class PrismaClientKnownRequestError extends Error {
+            code: string;
+            clientVersion: string;
+            meta?: unknown;
+            constructor(message: string, args: { code: string; clientVersion: string; meta?: unknown }) {
+                super(message);
+                this.code = args.code;
+                this.clientVersion = args.clientVersion;
+                this.meta = args.meta;
+            }
+        },
+    },
+}));
 
 import { makeReq, makeRes } from '../testUtils/http';
 import { errorMiddleware } from '../../http/middlewares/error.middleware';

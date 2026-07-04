@@ -5,6 +5,7 @@ import { prisma } from './lib/prisma';
 import { ensureBucket } from './lib/minio';
 import { redis } from './lib/redis';
 import { startRadioRuntime } from './domain/radio/runtime.service';
+import { attachRadioWebSocketServer } from './http/ws/radio.ws';
 
 const app = createApp();
 
@@ -15,6 +16,7 @@ async function start() {
     const server = app.listen(env.PORT, () => {
         logger.info({ port: env.PORT, env: env.NODE_ENV }, 'Server started');
     });
+    const stopRadioWebSockets = attachRadioWebSocketServer(server);
 
     let shuttingDown = false;
 
@@ -24,6 +26,7 @@ async function start() {
 
         logger.info({ signal }, 'Shutting down...');
         stopRadioRuntime();
+        stopRadioWebSockets();
 
         // Stop accepting new connections
         server.close(async () => {

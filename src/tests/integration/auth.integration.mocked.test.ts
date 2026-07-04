@@ -2,7 +2,24 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
 import { prismaMock } from '../testUtils/prismaMock';
 
+
+vi.mock('@prisma/client', () => ({
+    Prisma: {
+        PrismaClientKnownRequestError: class PrismaClientKnownRequestError extends Error {
+            code: string;
+            clientVersion: string;
+            meta?: unknown;
+            constructor(message: string, args: { code: string; clientVersion: string; meta?: unknown }) {
+                super(message);
+                this.code = args.code;
+                this.clientVersion = args.clientVersion;
+                this.meta = args.meta;
+            }
+        },
+    },
+}));
 vi.mock('../../lib/prisma', () => ({ prisma: prismaMock }));
+vi.mock('../../lib/redis', () => ({ redis: { xrevrange: vi.fn() } }));
 
 vi.mock('../../domain/auth/password.service', () => ({
     hashPassword: vi.fn(async () => 'HASHED'),
@@ -25,6 +42,17 @@ vi.mock('../../domain/users/user.service', () => ({
         updatedAt: new Date(),
         isBanned: false,
         deletedAt: null,
+    })),
+    getUserAuthProfile: vi.fn(async () => ({
+        id: 'u1',
+        email: 'bob@example.com',
+        displayName: 'Bob',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        isBanned: false,
+        deletedAt: null,
+        roles: ['user'],
+        permissions: ['stations.read'],
     })),
     getUserRoleKeys: vi.fn(async () => ['user']),
     getUserPublicById: vi.fn(async () => ({
@@ -53,10 +81,15 @@ describe('auth endpoints (integration, mocked prisma)', () => {
             deletedAt: null,
             isBanned: false,
         });
-        (prismaMock.role.findUnique as any).mockResolvedValue({
+        (prismaMock.permission.createMany as any).mockResolvedValue({ count: 1 });
+        (prismaMock.role.upsert as any).mockResolvedValue({
             id: 'r-user',
             key: 'user',
         });
+        (prismaMock.permission.findMany as any).mockResolvedValue([
+            { id: 'perm-stations-read', key: 'stations.read' },
+        ]);
+        (prismaMock.rolePermission.createMany as any).mockResolvedValue({ count: 1 });
 
         const res = await request(app)
             .post('/auth/register')

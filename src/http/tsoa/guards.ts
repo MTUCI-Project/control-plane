@@ -48,7 +48,7 @@ export async function requirePermissions(
     if (rows.length !== uniqRequired.length) {
         throw apiError(403, 'FORBIDDEN', 'Missing permissions', {
             required: uniqRequired,
-            got: rows.map((r) => r.key),
+            got: rows.map((r: { key: string }) => r.key),
         });
     }
 }
