@@ -17,8 +17,10 @@ COPY tsoa.json tsconfig.json vitest.config.ts eslint.config.mts ./
 
 RUN npm run tsoa:gen \
     && npm run prisma:generate \
+    && npx vitest run \
     && npm run build \
     && npm prune --omit=dev
+
 
 FROM node:20-bookworm-slim AS runtime
 
